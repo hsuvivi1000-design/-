@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>冰箱食材管家</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f7f9fc; margin: 0; padding: 20px; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input, select { width: 100%; padding: 8px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+        button { background-color: #3498db; color: white; border: none; padding: 10px 15px; width: 100%; border-radius: 4px; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        button:hover { background-color: #2980b9; }
+        .item-list { margin-top: 30px; }
+        .item { padding: 15px; margin-bottom: 10px; border-radius: 8px; border-left: 5px solid #bdc3c7; background: #fafafa; display: flex; justify-content: space-between; align-items: center; }
+        .item.safe { border-left-color: #2ecc71; }
+        .item.warn { border-left-color: #f1c40f; }
+        .item.danger { border-left-color: #e74c3c; }
+        .btn-consume { background-color: #e74c3c; width: auto; padding: 5px 10px; font-size: 14px; margin-top: 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>庫存清單</h1>
+        
+        <div class="form-group">
+            <label>新增食材名稱</label>
+            <input type="text" id="itemName" placeholder="例如：牛奶、蘋果">
+        </div>
+        <div class="form-group">
+            <label>存放分類</label>
+            <select id="itemCat">
+                <option value="冷藏">冷藏</option>
+                <option value="冷凍">冷凍</option>
+                <option value="常溫">常溫</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label>有效期限</label>
+            <input type="date" id="itemExpiry">
+        </div>
+        <button onclick="addItem()">新增至冰箱</button>
+
+        <div class="item-list" id="inventoryList">
+            <!-- Items will be loaded here -->
+        </div>
+    </div>
+
+    <script>
+        async function loadInventory() {
+            const res = await fetch('/api/inventory');
+            const items = await res.json();
+            const list = document.getElementById('inventoryList');
+            list.innerHTML = '';
+            
+            const today = new Date();
+            today.setHours(0,0,0,0);
+            
+            items.forEach(item => {
+                const expiry = new Date(item.expiry_date);
+                expiry.setHours(0,0,0,0);
+                const diffTime = expiry - today;
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)); 
+                
+                let statusClass = 'safe';
+                if (diffDays <= 0) statusClass = 'danger'; // 過期
+                else if (diffDays <= 3) statusClass = 'warn'; // 即將過期
+                
+                const div = document.createElement('div');
+                div.className = `item ${statusClass}`;
+                div.innerHTML = `
+                    <div>
+                        <strong>${item.name}</strong> (${item.category})<br>
+                        <small>到期日: ${item.expiry_date} (剩餘 ${diffDays} 天)</small>
+                    </div>
+                    <button class="btn-consume" onclick="consumeItem(${item.id})">消耗/吃完</button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        async function addItem() {
+            const name = document.getElementById('itemName').value;
+            const category = document.getElementById('itemCat').value;
+            const expiry_date = document.getElementById('itemExpiry').value;
+            
+            if(!name || !expiry_date) return alert("請填寫名稱與日期");
+
+            await fetch('/api/inventory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({name, category, expiry_date})
+            });
+            
+            document.getElementById('itemName').value = '';
+            document.getElementById('itemExpiry').value = '';
+            loadInventory();
+        }
+
+        async function consumeItem(id) {
+            await fetch(`/api/inventory/${id}/consume`, { method: 'PUT' });
+            loadInventory();
+        }
+
+        // Initialize
+        loadInventory();
+    </script>
+</body>
+</html>
